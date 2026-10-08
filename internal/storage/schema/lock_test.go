@@ -708,23 +708,28 @@ func TestMigrateUpWithLockFreshBootstrapHealResetsAndRetries(t *testing.T) {
 
 // expectIgnoredSentinelProbes проверяет служебные таблицы и колонку миграций.
 func expectIgnoredSentinelProbes(mock sqlmock.Sqlmock, present bool) {
-	count := 0
-	if present {
-		count = 1
-	}
-	for range ignoredSource.sentinelTables {
-		mock.ExpectQuery(regexp.QuoteMeta("FROM INFORMATION_SCHEMA.TABLES")).
-			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(count))
+	for _, table := range ignoredSource.sentinelTables {
+		expectShowTable(mock, table, present)
 	}
 	if present {
-		for range ignoredSource.sentinelFlooredTables {
-			mock.ExpectQuery(regexp.QuoteMeta("FROM INFORMATION_SCHEMA.TABLES")).
-				WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
+		for _, st := range ignoredSource.sentinelFlooredTables {
+			expectShowTable(mock, st.table, true)
 		}
 		for _, sc := range ignoredSource.sentinelColumns {
 			expectSentinelColumnProbe(mock, sc, true, true)
 		}
 	}
+}
+
+// expectShowTable mocks one showTableExists probe: SHOW TABLES answers an empty
+// result set for an absent table, never a zero count.
+func expectShowTable(mock sqlmock.Sqlmock, table string, exists bool) {
+	rows := sqlmock.NewRows([]string{"Tables_in_testdb"})
+	if exists {
+		rows.AddRow(table)
+	}
+	mock.ExpectQuery(regexp.QuoteMeta("SHOW TABLES LIKE '" + table + "'")).
+		WillReturnRows(rows)
 }
 
 func TestMigrateUpWithLockFreshBootstrapHealProbeFailuresStayFatal(t *testing.T) {
