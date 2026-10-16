@@ -200,6 +200,81 @@ func TestCursorProbe_NoDatabaseSessionStaysUsable(t *testing.T) {
 	}
 }
 
+// TestCursorProbe_DroppedDatabaseSessionStaysUsable is the 1049 half of
+// TestCursorProbe_NoDatabaseSessionStaysUsable: on a session whose database
+// was dropped under it, SHOW TABLES fails with "database not found" rather
+// than "no database selected". The probe must read the cursor as absent there
+// too, and leave the session able to see a database and table created
+// afterwards.
+func TestCursorProbe_DroppedDatabaseSessionStaysUsable(t *testing.T) {
+	skipIfNoDolt(t)
+
+	ctx, cancel := testContext(t)
+	defer cancel()
+
+	dsn := doltutil.ServerDSN{Host: "127.0.0.1", Port: testServerPort, User: "root"}.String()
+	admin, err := sql.Open("mysql", dsn)
+	if err != nil {
+		t.Fatalf("open admin connection: %v", err)
+	}
+	defer admin.Close()
+	dropLater := func(name string) {
+		dropCtx, dropCancel := context.WithTimeout(context.Background(), 5*testTimeout)
+		defer dropCancel()
+		_, _ = admin.ExecContext(dropCtx, "DROP DATABASE IF EXISTS `"+name+"`")
+	}
+
+	dropped := uniqueTestDBName(t)
+	if _, err := admin.ExecContext(ctx, "CREATE DATABASE `"+dropped+"`"); err != nil {
+		t.Fatalf("create database: %v", err)
+	}
+	defer dropLater(dropped)
+
+	pool, err := sql.Open("mysql", dsn)
+	if err != nil {
+		t.Fatalf("open probe pool: %v", err)
+	}
+	defer pool.Close()
+	pool.SetMaxOpenConns(1)
+	pool.SetMaxIdleConns(1)
+	conn, err := pool.Conn(ctx)
+	if err != nil {
+		t.Fatalf("pin the probed session: %v", err)
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, "USE `"+dropped+"`"); err != nil {
+		t.Fatalf("select the database to drop: %v", err)
+	}
+	if _, err := admin.ExecContext(ctx, "DROP DATABASE `"+dropped+"`"); err != nil {
+		t.Fatalf("drop the probed session's database: %v", err)
+	}
+
+	version, err := schema.CurrentVersion(ctx, conn)
+	if err != nil {
+		t.Fatalf("CurrentVersion on a session whose database was dropped: %v", err)
+	}
+	if version != 0 {
+		t.Fatalf("CurrentVersion on a session whose database was dropped = %d, want 0", version)
+	}
+
+	dbName := uniqueTestDBName(t)
+	if _, err := admin.ExecContext(ctx, "CREATE DATABASE `"+dbName+"`"); err != nil {
+		t.Fatalf("create database: %v", err)
+	}
+	defer dropLater(dbName)
+	if _, err := admin.ExecContext(ctx, "CREATE TABLE `"+dbName+"`.probe_after (id INT PRIMARY KEY)"); err != nil {
+		t.Fatalf("create table: %v", err)
+	}
+
+	if _, err := conn.ExecContext(ctx, "USE `"+dbName+"`"); err != nil {
+		t.Fatalf("the session the cursor probe ran on cannot select a database created after it: %v", err)
+	}
+	var count int
+	if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM probe_after").Scan(&count); err != nil {
+		t.Fatalf("the session the cursor probe ran on cannot see a table created after it (be-bv7x pin): %v", err)
+	}
+}
+
 // TestShowTablesProbes_SeeIgnoredTablesInAnyCase checks the per-open existence
 // probes against a real migrated store on a fresh session. Both cursor tables'
 // rows must be believed as read: the ignored cursor and every sentinel the

@@ -1569,6 +1569,12 @@ func showTableExists(ctx context.Context, db DBConn, table string) (bool, error)
 // it (1049); the schemata read answers 0 in both cases instead, which reads
 // the table as absent, exactly as the INFORMATION_SCHEMA.TABLES count with
 // TABLE_SCHEMA = DATABASE() did. Both reads are one round trip each.
+//
+// The guard is check-then-act, not atomic: a DROP DATABASE landing between the
+// two reads still fails the SHOW TABLES and pins the session. On a *sql.DB the
+// two reads may also land on different pooled connections, so the guard holds
+// only when every connection in the pool is on the same database (a DSN that
+// names it).
 func tableInCurrentDatabase(ctx context.Context, db DBConn, table string) (bool, error) {
 	var usable int
 	if err := db.QueryRowContext(ctx,

@@ -234,7 +234,7 @@ func TestPrintGlobalDatabaseConsentHint(t *testing.T) {
 // either outcome, so an unmet expectation means the gate took a path this test
 // does not describe.
 func expectRemoteBackedSharedProbe(mock sqlmock.Sqlmock) {
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		mock.ExpectQuery(regexp.QuoteMeta("SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = DATABASE()")).
 			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 		mock.ExpectQuery("^SHOW TABLES$").
