@@ -721,10 +721,8 @@ func expectIgnoredSentinelProbes(mock sqlmock.Sqlmock, present bool) {
 			mock.ExpectQuery(regexp.QuoteMeta("FROM INFORMATION_SCHEMA.TABLES")).
 				WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 		}
-		for _, column := range ignoredSource.sentinelColumns {
-			mock.ExpectQuery(regexp.QuoteMeta("SHOW COLUMNS FROM " + column.table + " LIKE '" + column.column + "'")).
-				WillReturnRows(sqlmock.NewRows([]string{"Field", "Type", "Null", "Key", "Default", "Extra"}).
-					AddRow(column.column, "varchar(255)", "YES", "", nil, ""))
+		for _, sc := range ignoredSource.sentinelColumns {
+			expectSentinelColumnProbe(mock, sc, true, true)
 		}
 	}
 }
