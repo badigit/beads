@@ -67,6 +67,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
+          docker pull dolthub/dolt-sql-server:2.2.0
           go test -v -tags gms_pure_go -timeout 12m -count=1 -run '^(TestSentinelColumnProbe_PoolSeesLaterTables|TestCursorProbe_NoDatabaseSessionStaysUsable|TestCursorProbe_DroppedDatabaseSessionStaysUsable|TestShowTablesProbes_SeeIgnoredTablesInAnyCase)$' ./internal/storage/dolt | tee live-schema-test.log
           for name in TestSentinelColumnProbe_PoolSeesLaterTables TestCursorProbe_NoDatabaseSessionStaysUsable TestCursorProbe_DroppedDatabaseSessionStaysUsable TestShowTablesProbes_SeeIgnoredTablesInAnyCase; do
             grep -F -- "--- PASS: $name " live-schema-test.log >/dev/null || { echo "Missing passing test: $name"; exit 1; }
