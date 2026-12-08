@@ -1,0 +1,37 @@
+name: Backport Windows build
+on:
+  push:
+    branches: [backport/v1.3.4-schema-junction]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      CGO_ENABLED: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Schema tests
+        run: go test -tags gms_pure_go -timeout 5m ./internal/storage/schema
+      - name: Junction and lock tests
+        run: go test -tags gms_pure_go -timeout 5m -run 'Test(FinalPathToGateParent|ResolveParent|ForDirMissingParent|ForDirBeneathJunctionWindows|JunctionAliasesShareOneGateWindows|CrossProcessExclusionAcrossJunctionWindows|PlainParentKeepsDriveLetterSpellingWindows)' ./internal/workspacegate
+      - name: Build
+        run: go build -tags gms_pure_go -o bd.exe ./cmd/bd
+      - name: Verify binary
+        shell: pwsh
+        run: |
+          if ((Get-Item -LiteralPath bd.exe).Length -lt 1000000) { throw 'binary is too small' }
+          & ./bd.exe version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-FileHash -Algorithm SHA256 -LiteralPath bd.exe | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bd-v1.3.4-windows-amd64-backport
+          path: bd.exe
+          if-no-files-found: error
