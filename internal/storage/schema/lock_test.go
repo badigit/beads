@@ -703,7 +703,11 @@ func TestMigrateUpWithLockFreshBootstrapHealResetsAndRetries(t *testing.T) {
 	}
 }
 
-// expectIgnoredSentinelProbes проверяет служебные таблицы и колонку миграций.
+// expectIgnoredSentinelProbes mocks the schema lookups currentVersion issues
+// to confirm a non-zero ignored cursor against the schema it claims (gh 5033):
+// SHOW TABLES per sentinel and floored table, then the carrier table and
+// SHOW COLUMNS per sentinel column. These probes run on every store open and
+// must not use INFORMATION_SCHEMA, whose predicates Dolt does not push down.
 func expectIgnoredSentinelProbes(mock sqlmock.Sqlmock, present bool) {
 	for _, table := range ignoredSource.sentinelTables {
 		expectShowTable(mock, table, present)

@@ -1511,8 +1511,6 @@ func (m migrationSource) cursorRealityFloor(ctx context.Context, db DBConn) (int
 // reason sentinelColumnExists takes SHOW COLUMNS.
 var sentinelTableExists = showTableExists
 
-// showTableExists reports whether the session's current database holds table,
-
 // tableInCurrentDatabase is showTableExists for a session that may have no
 // usable database: the cursor-existence probe runs on any session, so it must
 // never issue a statement that can fail (be-bv7x). SHOW TABLES fails with no
@@ -2032,6 +2030,7 @@ func commitMigrationStep(ctx context.Context, db DBConn, cursorTable, migrationN
 	return nil
 }
 
+// showTableExists reports whether the session's current database holds table,
 // probing with SHOW TABLES rather than INFORMATION_SCHEMA.TABLES. Dolt does not
 // push the TABLES predicate down any more than the COLUMNS one: the probe walks
 // the catalog of every database on the server. On a sql-server hosting 28
@@ -2047,13 +2046,9 @@ func commitMigrationStep(ctx context.Context, db DBConn, cursorTable, migrationN
 //
 // Unlike the INFORMATION_SCHEMA count, SHOW TABLES errors when no database is
 // selected or the selected one was dropped, so it is only for callers already
-// on the target database (the updated_at migration guard runs on the pinned
-// migration connection). table is a migration-series constant, never user
-// input.
-//
-// Hotfix-line note: on main this helper came with #7596, which also moved the
-// open path's table probes onto it; only the helper is carried here, for the
-// updated_at guard (#8080).
+// on the target database: the cursor-existence probe in currentVersion, which
+// must succeed on any session (be-bv7x), gates it with tableInCurrentDatabase.
+// table is a migration-series constant, never user input.
 func showTableExists(ctx context.Context, db DBConn, table string) (bool, error) {
 	rows, err := db.QueryContext(ctx, "SHOW TABLES")
 	if err != nil {
