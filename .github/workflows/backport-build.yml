@@ -46,3 +46,28 @@ jobs:
           name: bd-v1.3.4-windows-amd64-backport
           path: bd.exe
           if-no-files-found: error
+  live-schema-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      BEADS_TEST_MODE: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Install Dolt test client
+        run: |
+          curl -fsSL https://github.com/dolthub/dolt/releases/download/v2.6.2/dolt-linux-amd64.tar.gz -o dolt.tar.gz
+          echo 'e27a7957b8626946a5022fe0ad6ce4bfb3c8f51544c7f1372b0e6db14c1549cf  dolt.tar.gz' | sha256sum -c -
+          tar -xzf dolt.tar.gz
+          echo "$PWD/dolt-linux-amd64/bin" >> "$GITHUB_PATH"
+      - name: Test schema probes against isolated Dolt container
+        shell: bash
+        run: |
+          set -o pipefail
+          go test -v -tags gms_pure_go -timeout 12m -count=1 -run '^(TestSentinelColumnProbe_PoolSeesLaterTables|TestCursorProbe_NoDatabaseSessionStaysUsable|TestCursorProbe_DroppedDatabaseSessionStaysUsable|TestShowTablesProbes_SeeIgnoredTablesInAnyCase)$' ./internal/storage/dolt | tee live-schema-test.log
+          for name in TestSentinelColumnProbe_PoolSeesLaterTables TestCursorProbe_NoDatabaseSessionStaysUsable TestCursorProbe_DroppedDatabaseSessionStaysUsable TestShowTablesProbes_SeeIgnoredTablesInAnyCase; do
+            grep -F -- "--- PASS: $name " live-schema-test.log >/dev/null || { echo "Missing passing test: $name"; exit 1; }
+          done
